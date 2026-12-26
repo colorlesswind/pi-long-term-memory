@@ -94,48 +94,84 @@ npm run memory:sync -- --fix --model openai/gpt-4o          # 可按需指定 pr
 
 所有存储都实现异步接口 `MemoryStore`（`write / find / read / update / delete`，均按 `projectId` 隔离）。后续增加 `VectorStore` / `SqlStore` 并组合为 `HybridStore` 做混合搜索时，pi 扩展与 CLI 无需改动；多项目通过 `ProjectRegistry` 注册根目录即可扩展。
 
-## 作业验证步骤
+## 作业验证证据
 
-以下步骤在仓库根目录执行（先确保 `npx pi` 可用并已配置模型）。
+- 验证日期：2026-12-26
+- 运行目录：仓库根目录 `D:\develop\pi-long-term-memory`
+- 运行环境：pi 0.74.2，provider `deepseek`，model `deepseek-v4-flash`；API key 通过环境变量 `DEEPSEEK_API_KEY` 传入（不写入仓库，截图中已脱敏）
+- 运行方式：每一步都以独立的 headless pi 进程执行，完整 JSON 事件流保存在 `evidence/logs/step1.jsonl`、`step2.jsonl`、`step3.jsonl`：
 
-**步骤 1：写入持久化记忆**
+```bash
+DEEPSEEK_API_KEY=*** node_modules/.bin/pi -p "<提示词>" \
+  --provider deepseek --model deepseek-v4-flash --mode json
+```
+
+### 验证 1：把测试路径与运行命令写入长期记忆
+
+提示词：
 
 ```text
 读取当前项目的会话测试文件和测试说明，将测试路径和运行命令保存到项目长期记忆，附上来源。返回实际保存路径。
 ```
 
-预期：pi 调用 `memory_write`（工具返回 `Saved memory "session-test-entry" to: <仓库>/.pi/memory/session-test-entry.md` 并更新 `index.md` / `log.md`），可截图建库结果。
+验证过程与结果：
 
-**步骤 2：关闭会话，启动全新会话读取并核对**
+- pi 调用 `memory_find` 确认当时项目尚无记忆，随后读取 `login_demo/tests/session/session.test.ts`、`login_demo/tests/测试说明.md`、`login_demo/package.json`，并实际运行 `cd login_demo && npm run test:session`（6 个测试通过）。
+- pi 调用 `memory_write` 写入记忆 `session-test-entry`，OKF bundle 位于 `.pi/memory/`，同时更新了 `index.md` 与 `log.md`。
+- 实际保存路径：`.pi/memory/session-test-entry.md`（即 `D:\develop\pi-long-term-memory\.pi\memory\session-test-entry.md`）。
+- 记录的测试路径：`login_demo/tests/session/session.test.ts`；运行命令：在 `login_demo/` 下执行 `npm run test:session`（等价 `npx vitest run tests/session/session.test.ts`）。
+- 来源：`source` 字段写明依据，`sources` 登记了上述 3 个文件及各自 sha256；`status: current`，读取时 `freshness: fresh`。
 
-重新启动 `npx pi` 后执行：
+运行截图（建库结果）：
+
+![验证 1：写入长期记忆并返回实际保存路径](evidence/01-memory-write.png)
+
+截图文件：[evidence/01-memory-write.png](evidence/01-memory-write.png)
+
+### 验证 2：关闭会话后启动全新会话读取并核对记忆
+
+提示词：
 
 ```text
 从当前项目长期记忆中查找会话测试入口，再核对当前文件是否存在。
 ```
 
-预期：pi 调用 `memory_find` 读取记忆（含 `freshness: fresh`），再对照 `login_demo/tests/session/session.test.ts` 与 `login_demo/tests/测试说明.md` 确认存在。
+验证过程与结果：
 
-**步骤 3：制造项目变化并更新旧记录**
+- 启动全新的 pi 进程（未使用 `--continue` / `--resume`，属于新会话），pi 从系统提示自动注入的记忆索引定位到 `session-test-entry`，并调用 `memory_find(id: "session-test-entry")` 读取全文。
+- `memory_find` 返回 `freshness: fresh (tracked sources match recorded hashes)`、`status: current`、`origin: user_confirmed`。
+- pi 核对当前文件：`login_demo/tests/session/session.test.ts`（3797 字节）与 `login_demo/tests/测试说明.md`（1035 字节）均存在且与记忆记录一致；`login_demo/package.json` 第 11 行仍为 `"test:session": "vitest run tests/session/session.test.ts"`。
 
-先把会话测试迁移到 `login_demo/tests/auth/test_session.ts` 并同步修改测试说明与 `login_demo/package.json` 的 `test:session` 脚本，然后在 pi 中执行（作业原指令中的 python 路径已按本项目调整为 TS 路径）：
+运行截图（全新会话查询与文件核对）：
+
+![验证 2：全新会话读取并核对长期记忆](evidence/02-fresh-session-verify.png)
+
+截图文件：[evidence/02-fresh-session-verify.png](evidence/02-fresh-session-verify.png)
+
+### 验证 3：制造 login_demo 项目变化并更新旧记忆
+
+提示词：
 
 ```text
 将会话测试迁移到 tests/auth/test_session.ts，同步修改测试说明，运行新测试命令。根据实际结果更新原来的长期记忆。
 ```
 
-另外可演示同步脚本入口：
+实际实施的项目改动：
 
-```bash
-npm run memory:sync                         # 检测到旧来源缺失，标记 needs_review 并报告
-npm run memory:sync -- --fix --id session-test-entry   # 人工确认后由 headless pi 改写记忆
-```
+- 将会话测试从 `login_demo/tests/session/session.test.ts` 迁移到 `login_demo/tests/auth/test_session.ts`，删除旧的 `tests/session/` 目录。
+- 修改 `login_demo/package.json`：`"test:session"` 改为 `vitest run tests/auth/test_session.ts`。
+- 同步修改 `login_demo/tests/测试说明.md`：测试文件路径、等价运行命令均更新为 `tests/auth/test_session.ts`，并补充命名与配置说明。
+- 新增 `login_demo/vitest.config.mts`：由于 `test_session.ts` 不符合 Vitest 默认的 `*.test.ts` / `*.spec.ts` 匹配规则，在 `test.include` 中显式加入 `tests/auth/test_session.ts`。
+- 首次按新命令运行因 `No test files found` 失败，补充 `vitest.config.mts` 后 `npm run test:session` 与 `npm test` 均通过（1 个测试文件，6 个测试）。
 
-## 测试
+记忆更新结果：
 
-```bash
-npm test             # 本仓库 43 个测试：frontmatter、OKF 校验、store CRUD/新鲜度、sync、headless pi、扩展工具/钩子/命令、CLI
-npm run typecheck    # 类型检查
+- pi 调用 `memory_update(id: "session-test-entry")` 更新原条目：测试路径改为 `login_demo/tests/auth/test_session.ts`，运行命令改为 `npm run test:session`（等价 `npx vitest run tests/auth/test_session.ts`），并补充 `vitest.config.mts` 的说明。
+- `sources` 更新为当前真实存在的 4 个文件并重新计算 sha256：`login_demo/tests/auth/test_session.ts`、`login_demo/tests/测试说明.md`、`login_demo/package.json`、`login_demo/vitest.config.mts`；`status: current`，`freshness: fresh`，`log.md` 追加一条 `update` 记录。
+- 事后执行 `npm run memory:sync`：`1 memories — 1 unchanged, 0 changed, 0 missing, 0 untracked; 0 newly marked; 0 pending`。
 
-cd login_demo && npm run test:session   # login_demo 会话测试（6 个）
-```
+运行截图（迁移改动、测试结果与记忆更新）：
+
+![验证 3：项目变化后更新长期记忆](evidence/03-change-and-update-memory.png)
+
+截图文件：[evidence/03-change-and-update-memory.png](evidence/03-change-and-update-memory.png)
