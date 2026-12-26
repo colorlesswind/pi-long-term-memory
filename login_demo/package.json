@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "test:session": "vitest run tests/session/session.test.ts"
   },
   "dependencies": {
     "express": "^4.21.2"
@@ -14,6 +16,7 @@
   "devDependencies": {
     "@types/express": "^5.0.3",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vitest": "^5.1.2"
   }
 }

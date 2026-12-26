@@ -1,0 +1,5 @@
+node_modules/
+login_demo/node_modules/
+login_demo/dist/
+coverage/
+*.tsbuildinfo

@@ -1,0 +1,32 @@
+{
+  "name": "pi-long-term-memory",
+  "version": "1.0.0",
+  "description": "OKF-based cross-session long-term memory extension for the pi agent framework",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "memory:sync": "tsx src/cli/memory-sync.ts"
+  },
+  "keywords": [
+    "pi-agent",
+    "okf",
+    "memory",
+    "extension"
+  ],
+  "license": "ISC",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@earendil-works/pi-ai": "^0.74.2",
+    "typebox": "^1.4.12",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^0.74.2",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
